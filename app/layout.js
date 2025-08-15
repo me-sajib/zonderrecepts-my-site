@@ -5,6 +5,7 @@ import PharmacyFooter from "@/components/pharmacy-footer";
 import { CartProvider } from "@/context/cart-context";
 import { Toaster } from "sonner";
 import { AuthProvider } from "@/context/AuthContext";
+import Script from "next/script";
 
 const geistSans = Geist({
 	variable: "--font-geist-sans",
@@ -48,6 +49,18 @@ export default function RootLayout({ children }) {
 			<body
 				className={`${geistSans.variable} ${geistMono.variable} antialiased`}
 			>
+				<Script
+					src="https://www.googletagmanager.com/gtag/js?id=G-J8BS0QPE6P"
+					strategy="afterInteractive"
+				/>
+				<Script id="google-analytics" strategy="afterInteractive">
+					{`
+						window.dataLayer = window.dataLayer || [];
+						function gtag(){dataLayer.push(arguments);}
+						gtag('js', new Date());
+						gtag('config', 'G-J8BS0QPE6');
+					`}
+				</Script>
 				<AuthProvider>
 					<CartProvider>
 						<PharmacyHeader />

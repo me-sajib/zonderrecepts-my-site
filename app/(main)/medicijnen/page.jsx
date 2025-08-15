@@ -165,13 +165,13 @@ export default function ProductSearch() {
 					<div className="flex flex-col lg:flex-row gap-4 items-center justify-between text-black">
 						{/* Search Bar */}
 						<div className="relative flex-1 max-w-2xl">
-							<Search className="w-5 h-5 text-gray-400 absolute left-3 top-1/2 transform -translate-y-1/2" />
+							{/* <Search className="w-5 h-5 text-gray-400 absolute left-3 top-1/2 transform -translate-y-1/2" /> */}
 							<input
 								type="text"
 								value={searchQuery}
 								onChange={(e) => setSearchQuery(e.target.value)}
 								placeholder="Zoek medicijnen, vitamines, verzorging..."
-								className="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent"
+								className="w-full pl-10 !bg-white !text-black py-3 pr-10 border border-gray-300 rounded-lg focus:ring-2"
 							/>
 							{searchQuery && (
 								<button
@@ -189,7 +189,7 @@ export default function ProductSearch() {
 							<select
 								value={sortBy}
 								onChange={(e) => setSortBy(e.target.value)}
-								className="px-4 hidden sm:block py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent"
+								className="px-4 hidden !bg-white !text-black sm:block py-2 border border-gray-300 rounded-lg focus:ring-2"
 							>
 								<option value="relevance">Relevantie</option>
 								<option value="price-low">Prijs: Laag naar Hoog</option>

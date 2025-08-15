@@ -131,7 +131,13 @@ export const CartProvider = ({ children }) => {
 			return sum;
 		}, 0);
 
-		return { itemCount, subtotal, savings };
+		// Calculate shipping cost
+		const shipping = subtotal > 0 ? 5 : 0; // €5 shipping for orders with items
+
+		// Calculate final total
+		const finalTotal = subtotal + shipping;
+
+		return { itemCount, subtotal, savings, shipping, finalTotal };
 	};
 
 	const value = {

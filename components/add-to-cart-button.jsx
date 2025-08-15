@@ -39,48 +39,48 @@ export default function AddToCartButton({ product, className = "" }) {
 		const cartPrice = getProductPrice(product, currentQuantity)
 		return (
 			<div
-				className={`flex items-center justify-between bg-green-50 border border-green-200 rounded-lg p-2 ${className}`}
+				className={`flex items-center justify-between bg-gray-50 border border-gray-200 rounded-lg p-2 ${className}`}
 			>
 				<button
 					onClick={() => handleUpdateCart(currentQuantity - 1)}
-					className="w-8 h-8 flex items-center justify-center bg-green-600 text-white rounded-full hover:bg-green-700"
+					className="w-7 h-7 flex items-center justify-center bg-white text-gray-600 border border-gray-300 rounded-md hover:bg-gray-50 hover:border-gray-400 transition-colors"
 				>
-					<Minus className="w-4 h-4" />
+					<Minus className="w-3 h-3" />
 				</button>
 
-				<div className="text-center">
-					<div className="font-semibold text-black">{currentQuantity}</div>
-					<div className="text-xs text-green-600">€{cartPrice.toFixed(2)}/st</div>
+				<div className="text-center px-2">
+					<div className="font-medium text-green-500 text-sm">{currentQuantity}</div>
+					<div className="text-xs text-green-400">€{cartPrice.toFixed(2)}</div>
 				</div>
 
 				<button
 					onClick={() => handleUpdateCart(currentQuantity + 1)}
-					className="w-8 h-8 flex items-center justify-center bg-green-600 text-white rounded-full hover:bg-green-700"
+					className="w-7 h-7 flex items-center justify-center bg-white text-gray-600 border border-gray-300 rounded-md hover:bg-gray-50 hover:border-gray-400 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
 					disabled={currentQuantity >= (product.maxQuantity || 30)}
 				>
-					<Plus className="w-4 h-4" />
+					<Plus className="w-3 h-3" />
 				</button>
 			</div>
 		)
 	}
 
 	return (
-		<div className="space-y-2">
+		<div className="space-y-3">
 			{/* Quantity Selector */}
 			<div className="flex items-center justify-between">
-				{/* <span className="text-sm text-gray-600">Aantal:</span> */}
+				<span className="text-sm text-gray-600 font-medium">Aantal:</span>
 				<div className="flex items-center space-x-2">
 					<button
 						onClick={() => handleQuantityChange(quantity - 1)}
-						className="w-6 h-6 flex items-center justify-center border border-gray-300 rounded text-gray-600 hover:bg-gray-50"
+						className="w-7 h-7 flex items-center justify-center border border-gray-300 rounded-md text-gray-600 hover:bg-gray-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
 						disabled={quantity <= 1}
 					>
 						<Minus className="w-3 h-3" />
 					</button>
-					<span className="w-8 text-center font-medium text-black">{quantity}</span>
+					<span className="w-8 text-center font-medium text-gray-900 text-sm">{quantity}</span>
 					<button
 						onClick={() => handleQuantityChange(quantity + 1)}
-						className="w-6 h-6 flex items-center justify-center border border-gray-300 rounded text-gray-600 hover:bg-gray-50"
+						className="w-7 h-7 flex items-center justify-center border border-gray-300 rounded-md text-gray-600 hover:bg-gray-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
 						disabled={quantity >= (product.maxQuantity || 30)}
 					>
 						<Plus className="w-3 h-3" />
@@ -90,10 +90,10 @@ export default function AddToCartButton({ product, className = "" }) {
 
 			{/* Price Display */}
 			<div className="text-center">
-				<span className="text-lg font-bold text-green-600">€{currentPrice.toFixed(2)}</span>
+				<span className="text-lg font-bold text-gray-900">€{currentPrice.toFixed(2)}</span>
 				<span className="text-sm text-gray-500 ml-1">per stuk</span>
 				{quantity >= 3 && product.pricing && (
-					<div className="text-xs text-green-600">
+					<div className="text-xs text-green-600 font-medium mt-1">
 						Bespaar €{((product.pricing.quantity1 - currentPrice) * quantity).toFixed(2)}!
 					</div>
 				)}
@@ -101,10 +101,23 @@ export default function AddToCartButton({ product, className = "" }) {
 
 			{/* Bulk Pricing Info */}
 			{product.pricing && (
-				<div className="text-xs text-gray-500 space-y-1">
-					<div>1x: €{product.pricing.quantity1.toFixed(2)}</div>
-					{product.pricing.quantity3 && <div>3x: €{product.pricing.quantity3.toFixed(2)} per stuk</div>}
-					{product.pricing.quantity10 && <div>10x: €{product.pricing.quantity10.toFixed(2)} per stuk</div>}
+				<div className="text-xs text-gray-600 space-y-1 bg-gray-50 p-2 rounded-lg">
+					<div className="flex justify-between">
+						<span>1x:</span>
+						<span>€{product.pricing.quantity1.toFixed(2)}</span>
+					</div>
+					{product.pricing.quantity3 && (
+						<div className="flex justify-between">
+							<span>3x:</span>
+							<span className="text-blue-600 font-medium">€{product.pricing.quantity3.toFixed(2)} per stuk</span>
+						</div>
+					)}
+					{product.pricing.quantity10 && (
+						<div className="flex justify-between">
+							<span>10x:</span>
+							<span className="text-blue-600 font-medium">€{product.pricing.quantity10.toFixed(2)} per stuk</span>
+						</div>
+					)}
 				</div>
 			)}
 
@@ -112,13 +125,13 @@ export default function AddToCartButton({ product, className = "" }) {
 			<button
 				onClick={handleAddToCart}
 				disabled={!product.inStock}
-				className={`w-full flex items-center justify-center py-2 rounded-lg font-semibold transition-colors ${product.inStock
-					? "bg-green-600 text-white hover:bg-green-700"
-					: "bg-gray-200 text-gray-500 cursor-not-allowed"
+				className={`w-full flex items-center justify-center py-2.5 px-4 rounded-lg font-medium text-sm transition-all duration-200 ${product.inStock
+					? "bg-gray-900 text-white hover:bg-gray-800 hover:shadow-md"
+					: "bg-gray-100 text-gray-400 cursor-not-allowed"
 					} ${className}`}
 			>
 				<ShoppingCart className="w-4 h-4 mr-2" />
-				{product.inStock ? "In Winkelwagen" : "Uitverkocht"}
+				{product.inStock ? "Toevoegen" : "Uitverkocht"}
 			</button>
 		</div>
 	)

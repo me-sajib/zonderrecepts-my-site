@@ -46,7 +46,7 @@ export default function OrderManagement() {
 	useEffect(() => {
 		const fetchAllOrders = async () => {
 			try {
-				const { data } = await axiosInstance("/orders/all")
+				const { data } = await axiosInstance("/zonderrecepts/all-orders")
 				setOrders([...data?.data])
 				setLoading(false)
 			} catch (error) {

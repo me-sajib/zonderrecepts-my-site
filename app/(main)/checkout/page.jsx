@@ -15,6 +15,13 @@ import {
 	ChevronLeft,
 	Check,
 	AlertCircle,
+	Shield,
+	Award,
+	Lock,
+	Clock,
+	Package,
+	ArrowRight,
+	AlertTriangle
 } from "lucide-react"
 import { useCart } from "@/context/cart-context"
 import { useAuth } from "@/context/AuthContext"
@@ -55,6 +62,14 @@ export default function Checkout() {
 	const [selectedAddressId, setSelectedAddressId] = useState("")
 	const [showAddressSelector, setShowAddressSelector] = useState(false)
 	const [itemsProducts, setItemsProducts] = useState([])
+	const [showLoadingModal, setShowLoadingModal] = useState(false)
+	const [showSuccessModal, setShowSuccessModal] = useState(false)
+	const [showPaymentModal, setShowPaymentModal] = useState(false)
+	const [orderId, setOrderId] = useState("")
+
+	// Get cart totals with fallback values
+	const cartTotals = getCartTotals()
+	const { subtotal = 0, shipping = 0, finalTotal = 0 } = cartTotals || {}
 
 	useLayoutEffect(() => {
 		// Calculate discount from localStorage if available
@@ -91,59 +106,38 @@ export default function Checkout() {
 		}
 	}, [router, cart, user])
 
-	// useEffect(() => {
-	// 	// Fetch saved addresses if user is logged in
-	// 	if (user?._id) {
-	// 		fetchSavedAddresses()
-	// 	}
-	// }, [user])
-
-	// const fetchSavedAddresses = async () => {
-	// 	try {
-	// 		const response = await axiosInstance.get(`/addresses/user/${user._id}`)
-	// 		if (response.data.status) {
-	// 			setSavedAddresses(response.data.data)
-	// 			// Auto-select default address if exists
-	// 			const defaultAddress = response.data.data.find((addr) => addr.isDefault)
-	// 			if (defaultAddress) {
-	// 				setSelectedAddressId(defaultAddress._id)
-	// 				fillFormWithAddress(defaultAddress)
-	// 			}
-	// 		}
-	// 	} catch (error) {
-	// 		console.error("Error fetching saved addresses:", error)
-	// 	}
-	// }
+	// Show loading state if cart is empty or still loading
+	if (cart.length === 0) {
+		return (
+			<div className="min-h-screen bg-gray-50 flex items-center justify-center">
+				<div className="text-center">
+					<div className="w-16 h-16 border-4 border-gray-300 border-t-gray-600 rounded-full animate-spin mx-auto mb-4"></div>
+					<p className="text-lg text-gray-600">Laden...</p>
+				</div>
+			</div>
+		)
+	}
 
 	const fillFormWithAddress = (address) => {
 		setFormData((prev) => ({
 			...prev,
-			firstName: address.firstName,
-			lastName: address.lastName,
-			phone: address.phone || prev.phone,
-			street: address.street,
-			house: address.house,
-			address: address.address,
-			city: address.city,
-			postalCode: address.postalCode,
-			country: address.country,
+			street: address.street || "",
+			house: address.house || "",
+			address: address.address || "",
+			city: address.city || "",
+			postalCode: address.postalCode || "",
+			country: address.country || "netherlands",
 		}))
+		setShowAddressSelector(false)
 	}
 
 	const handleAddressSelect = (addressId) => {
-		const address = savedAddresses.find((addr) => addr._id === addressId)
-		if (address) {
-			setSelectedAddressId(addressId)
-			fillFormWithAddress(address)
-			setShowAddressSelector(false)
+		setSelectedAddressId(addressId)
+		const selectedAddress = savedAddresses.find((addr) => addr._id === addressId)
+		if (selectedAddress) {
+			fillFormWithAddress(selectedAddress)
 		}
 	}
-
-	// Use cart context for proper tiered pricing calculation
-	const { subtotal } = getCartTotals()
-	const shipping = 5
-	const total = subtotal + shipping
-	const finalTotal = discountPrice > 0 ? Number.parseFloat(discountPrice) : total
 
 	const handleChange = (e) => {
 		const { name, value, type, checked } = e.target
@@ -170,134 +164,172 @@ export default function Checkout() {
 			newErrors.email = "E-mail is ongeldig"
 		}
 		if (!formData.phone.trim()) newErrors.phone = "Telefoonnummer is verplicht"
-		if (!formData.address.trim()) newErrors.address = "Adres is verplicht"
 		if (!formData.street.trim()) newErrors.street = "Straat is verplicht"
 		if (!formData.house.trim()) newErrors.house = "Huisnummer is verplicht"
-		if (!formData.city.trim()) newErrors.city = "Plaats is verplicht"
 		if (!formData.postalCode.trim()) newErrors.postalCode = "Postcode is verplicht"
-		if (!formData.paymentMethod && !useWallet) newErrors.paymentMethod = "Selecteer een betaalmethode"
+		if (!formData.city.trim()) newErrors.city = "Plaats is verplicht"
+		if (!formData.paymentMethod) newErrors.paymentMethod = "Betaalmethode is verplicht"
+
 		setErrors(newErrors)
 		return Object.keys(newErrors).length === 0
 	}
 
 	const handleSubmit = async (e) => {
 		e.preventDefault()
-		if (!validateForm()) {
-			toast.error("Vul alle verplichte velden correct in.")
-			return
-		}
 		setIsSubmitting(true)
-		try {
-			// Prepare user data - either logged in user or guest data
-			const userData = user
-				? user
-				: {
-					email: formData.email,
-					name: `${formData.firstName} ${formData.lastName}`,
-					role: "guest",
-				}
-			// Calculate proper prices for each item based on quantity tiers
-			const processedItems = cart.map((item) => {
-				const getItemPrice = (item) => {
-					if (!item.prices || typeof item.prices !== 'object') {
-						return item.price || 0
+		setShowLoadingModal(true)
+
+		if (validateForm()) {
+			try {
+				const userData = isGuest ? null : user
+
+				const processedItems = cart.map((item) => {
+					const getItemPrice = (item) => {
+						if (!item.prices || typeof item.prices !== 'object') {
+							return item.price || 0
+						}
+
+						if (item.quantity >= 10 && item.prices[10]) {
+							return item.prices[10]
+						} else if (item.quantity >= 3 && item.prices[3]) {
+							return item.prices[3]
+						} else if (item.prices[1]) {
+							return item.prices[1]
+						} else {
+							return item.price || 0
+						}
 					}
 
-					if (item.quantity >= 10 && item.prices[10]) {
-						return item.prices[10]
-					} else if (item.quantity >= 3 && item.prices[3]) {
-						return item.prices[3]
-					} else if (item.prices[1]) {
-						return item.prices[1]
-					} else {
-						return item.price || 0
+					const calculatedPrice = getItemPrice(item)
+					const itemTotal = calculatedPrice * item.quantity
+
+					return {
+						...item,
+						price: calculatedPrice,
+						totalPrice: itemTotal,
+						originalPrice: item.prices?.[1] || item.price,
+						priceTier: item.quantity >= 10 ? 10 : item.quantity >= 3 ? 3 : 1
 					}
-				}
-
-				const calculatedPrice = getItemPrice(item)
-				const itemTotal = calculatedPrice * item.quantity
-
-				return {
-					...item,
-					price: calculatedPrice,
-					totalPrice: itemTotal,
-					originalPrice: item.prices?.[1] || item.price,
-					priceTier: item.quantity >= 10 ? 10 : item.quantity >= 3 ? 3 : 1
-				}
-			})
-
-			// First, create the order to get an order ID
-			const orderResponse = await axiosInstance.post("/zonderrecepts/create-order", {
-				...formData,
-				user: userData,
-				items: processedItems,
-				discountPrice,
-				discountAmount,
-				discountPercentage,
-				discountCode,
-				site: "https://zonderrecept.com",
-				paymentStatus: useWallet ? "pending" : "pending", // Mark as pending if using wallet
-				paymentMethod: useWallet ? "wallet" : formData.paymentMethod,
-				isGuestOrder: isGuest,
-			})
-			if (!orderResponse.data.status) {
-				setErrors({
-					submit: orderResponse.data.message || "Er is een fout opgetreden bij het aanmaken van de bestelling",
 				})
+
+				// First, create the order to get an order ID
+				const orderResponse = await axiosInstance.post("/zonderrecepts/create-order", {
+					...formData,
+					user: userData,
+					items: processedItems,
+					discountPrice,
+					discountAmount,
+					discountPercentage,
+					discountCode,
+					site: "https://zonderrecept.com",
+					paymentStatus: useWallet ? "pending" : "pending", // Mark as pending if using wallet
+					paymentMethod: useWallet ? "wallet" : formData.paymentMethod,
+					isGuestOrder: isGuest,
+				})
+				if (!orderResponse.data.status) {
+					setErrors({
+						submit: orderResponse.data.message || "Er is een fout opgetreden bij het aanmaken van de bestelling",
+					})
+					setIsSubmitting(false)
+					setShowLoadingModal(false)
+					return
+				}
+				const newOrderId = orderResponse.data.data.orderNumber
+				setOrderId(newOrderId)
+
+				// Store guest order reference in localStorage for tracking
+				if (isGuest) {
+					localStorage.setItem("guestOrderId", newOrderId)
+					localStorage.setItem("guestOrderEmail", formData.email)
+				}
+
 				setIsSubmitting(false)
-				return
+				setShowLoadingModal(false)
+				setShowSuccessModal(true)
+
+				// Clear cart after successful order
+				clearCart()
+
+				// Show payment modal after 2 seconds, then redirect immediately
+				setTimeout(() => {
+					setShowSuccessModal(false)
+					setShowPaymentModal(true)
+				}, 2000)
+
+				setTimeout(() => {
+					router.push(`/?orderConfirmed=true&orderId=${newOrderId}`)
+				}, 3000)
+
+			} catch (error) {
+				console.error("Error during checkout:", error)
+				setErrors({ submit: "Er is een fout opgetreden bij het verwerken van je bestelling" })
+				setIsSubmitting(false)
+				setShowLoadingModal(false)
 			}
-			const orderId = orderResponse.data.data._id
-			// Store guest order reference in localStorage for tracking
-			if (isGuest) {
-				localStorage.setItem("guestOrderId", orderId)
-				localStorage.setItem("guestOrderEmail", formData.email)
-			}
-			setIsSubmitting(false)
-			// // If using wallet, check balance and process payment
-			// router.push(`/checkout/success?orderId=${orderId}`)
-			toast.success("Bestelling succesvol geplaatst! Je wordt doorgestuurd naar de betaalpagina.", {
-				duration: 5000,
-				onDismiss: () => {
-					router.push(`/`)
-				},
-			})
-			// Regular payment flow
-			clearCart()
-		} catch (error) {
-			console.error("Error during checkout:", error)
-			setErrors({ submit: "Er is een fout opgetreden bij het verwerken van je bestelling" })
-			setIsSubmitting(false)
+
 		}
 
 	}
 
-	return (
-		<div className="bg-gray-50 py-12">
-			<div className="container mx-auto px-4">
-				<div className="max-w-6xl mx-auto">
-					<h1 className="text-3xl font-bold text-gray-900 mb-8 text-center">Afrekenen</h1>
+	const securityFeatures = [
+		{
+			icon: Shield,
+			title: "100% Veilig",
+			description: "SSL-versleuteling en veilige betalingen"
+		},
+		{
+			icon: Lock,
+			title: "Discrete Verpakking",
+			description: "Anonieme verzending voor uw privacy"
+		},
+		{
+			icon: Clock,
+			title: "Snelle Levering",
+			description: "Binnen 24-48 uur bij u thuis"
+		}
+	]
 
-					<div className="flex flex-col lg:flex-row gap-8">
+	return (
+		<div className="min-h-screen bg-gray-50">
+			<div className="py-24">
+				<div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+					{/* Header */}
+					<div className="text-center mb-16">
+						<div className="inline-flex items-center bg-gray-100 text-gray-700 px-4 py-2 rounded-full text-sm font-medium mb-6">
+							<CreditCard className="w-4 h-4 mr-2" />
+							Veilig Afrekenen
+						</div>
+						<h1 className="text-4xl font-bold text-gray-900 mb-6 leading-tight">
+							Voltooi Uw <span className="text-gray-900">Bestelling</span>
+						</h1>
+						<p className="text-xl text-gray-600 max-w-3xl mx-auto">
+							Vul uw gegevens in voor een veilige en discrete levering van uw medicijnen
+						</p>
+					</div>
+
+					<div className="grid grid-cols-1 lg:grid-cols-3 gap-12">
 						{/* Left Column - Form */}
-						<div className="lg:w-2/3">
-							<div className="bg-white rounded-xl shadow-md p-6 mb-6">
+						<div className="lg:col-span-2">
+							<div className="bg-white rounded-2xl border border-gray-200 p-12 shadow-sm">
 								<form onSubmit={handleSubmit}>
-									<>
-										<h2 className="text-xl font-semibold mb-6 flex items-center text-black">
-											<User className="mr-2" size={20} />
-											Persoonlijke gegevens
-										</h2>
-										<div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+									{/* Personal Information Section */}
+									<div className="mb-12">
+										<div className="flex items-center mb-8">
+											<div className="w-12 h-12 bg-gray-100 rounded-xl flex items-center justify-center mr-4">
+												<User className="w-6 h-6 text-gray-700" />
+											</div>
+											<h2 className="text-2xl font-bold text-gray-900">Persoonlijke Gegevens</h2>
+										</div>
+
+										<div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
 											<div>
-												<label htmlFor="firstName" className="block text-sm font-medium text-gray-700 mb-1">
+												<label htmlFor="firstName" className="block text-lg font-semibold text-gray-900 mb-3">
 													Voornaam *
 												</label>
-												<div className="relative">
-													<User
-														className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400"
-														size={18}
-													/>
+												<div className="relative group">
+													<div className="absolute left-4 top-1/2 transform -translate-y-1/2">
+														<User className="w-5 h-5 text-gray-400 group-focus-within:text-gray-600 transition-colors" />
+													</div>
 													<input
 														type="text"
 														id="firstName"
@@ -305,21 +337,25 @@ export default function Checkout() {
 														required
 														value={formData.firstName}
 														onChange={handleChange}
-														className={`w-full pl-10 pr-4 py-2 border rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent ${errors.firstName ? "border-red-500" : "border-gray-300"
+														className={`w-full pl-12 pr-4 py-4 text-lg border-2 rounded-xl focus:ring-2 focus:ring-gray-200 focus:border-gray-400 transition-all duration-300 ${errors.firstName ? "border-red-500" : "border-gray-200 hover:border-gray-300"
 															}`}
 													/>
 												</div>
-												{errors.firstName && <p className="mt-1 text-sm text-red-600">{errors.firstName}</p>}
+												{errors.firstName && (
+													<p className="mt-2 text-sm text-red-600 flex items-center">
+														<AlertTriangle className="w-4 h-4 mr-1" />
+														{errors.firstName}
+													</p>
+												)}
 											</div>
 											<div>
-												<label htmlFor="lastName" className="block text-sm font-medium text-gray-700 mb-1">
+												<label htmlFor="lastName" className="block text-lg font-semibold text-gray-900 mb-3">
 													Achternaam *
 												</label>
-												<div className="relative">
-													<User
-														className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400"
-														size={18}
-													/>
+												<div className="relative group">
+													<div className="absolute left-4 top-1/2 transform -translate-y-1/2">
+														<User className="w-5 h-5 text-gray-400 group-focus-within:text-gray-600 transition-colors" />
+													</div>
 													<input
 														type="text"
 														id="lastName"
@@ -327,23 +363,28 @@ export default function Checkout() {
 														required
 														value={formData.lastName}
 														onChange={handleChange}
-														className={`w-full pl-10 pr-4 py-2 border rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent ${errors.lastName ? "border-red-500" : "border-gray-300"
+														className={`w-full pl-12 pr-4 py-4 text-lg border-2 rounded-xl focus:ring-2 focus:ring-gray-200 focus:border-gray-400 transition-all duration-300 ${errors.lastName ? "border-red-500" : "border-gray-200 hover:border-gray-300"
 															}`}
 													/>
 												</div>
-												{errors.lastName && <p className="mt-1 text-sm text-red-600">{errors.lastName}</p>}
+												{errors.lastName && (
+													<p className="mt-2 text-sm text-red-600 flex items-center">
+														<AlertTriangle className="w-4 h-4 mr-1" />
+														{errors.lastName}
+													</p>
+												)}
 											</div>
 										</div>
-										<div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+
+										<div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
 											<div>
-												<label htmlFor="email" className="block text-sm font-medium text-gray-700 mb-1">
+												<label htmlFor="email" className="block text-lg font-semibold text-gray-900 mb-3">
 													E-mail *
 												</label>
-												<div className="relative">
-													<Mail
-														className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400"
-														size={18}
-													/>
+												<div className="relative group">
+													<div className="absolute left-4 top-1/2 transform -translate-y-1/2">
+														<Mail className="w-5 h-5 text-gray-400 group-focus-within:text-gray-600 transition-colors" />
+													</div>
 													<input
 														type="email"
 														id="email"
@@ -351,21 +392,25 @@ export default function Checkout() {
 														required
 														value={formData.email}
 														onChange={handleChange}
-														className={`w-full pl-10 pr-4 py-2 border rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent ${errors.email ? "border-red-500" : "border-gray-300"
+														className={`w-full pl-12 pr-4 py-4 text-lg border-2 rounded-xl focus:ring-2 focus:ring-gray-200 focus:border-gray-400 transition-all duration-300 ${errors.email ? "border-red-500" : "border-gray-200 hover:border-gray-300"
 															}`}
 													/>
 												</div>
-												{errors.email && <p className="mt-1 text-sm text-red-600">{errors.email}</p>}
+												{errors.email && (
+													<p className="mt-2 text-sm text-red-600 flex items-center">
+														<AlertTriangle className="w-4 h-4 mr-1" />
+														{errors.email}
+													</p>
+												)}
 											</div>
 											<div>
-												<label htmlFor="phone" className="block text-sm font-medium text-gray-700 mb-1">
+												<label htmlFor="phone" className="block text-lg font-semibold text-gray-900 mb-3">
 													Telefoonnummer *
 												</label>
-												<div className="relative">
-													<Phone
-														className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400"
-														size={18}
-													/>
+												<div className="relative group">
+													<div className="absolute left-4 top-1/2 transform -translate-y-1/2">
+														<Phone className="w-5 h-5 text-gray-400 group-focus-within:text-gray-600 transition-colors" />
+													</div>
 													<input
 														type="tel"
 														id="phone"
@@ -373,28 +418,39 @@ export default function Checkout() {
 														required
 														value={formData.phone}
 														onChange={handleChange}
-														className={`w-full pl-10 pr-4 py-2 border rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent ${errors.phone ? "border-red-500" : "border-gray-300"
+														className={`w-full pl-12 pr-4 py-4 text-lg border-2 rounded-xl focus:ring-2 focus:ring-gray-200 focus:border-gray-400 transition-all duration-300 ${errors.phone ? "border-red-500" : "border-gray-200 hover:border-gray-300"
 															}`}
 														placeholder="+31 6 12345678"
 													/>
 												</div>
-												{errors.phone && <p className="mt-1 text-sm text-red-600">{errors.phone}</p>}
+												{errors.phone && (
+													<p className="mt-2 text-sm text-red-600 flex items-center">
+														<AlertTriangle className="w-4 h-4 mr-1" />
+														{errors.phone}
+													</p>
+												)}
 											</div>
 										</div>
-										<h2 className="text-xl font-semibold mb-6 flex items-center mt-8 text-black">
-											<MapPin className="mr-2" size={20} />
-											Bezorgadres
-										</h2>
-										<div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+									</div>
+
+									{/* Delivery Address Section */}
+									<div className="mb-12">
+										<div className="flex items-center mb-8">
+											<div className="w-12 h-12 bg-gray-100 rounded-xl flex items-center justify-center mr-4">
+												<MapPin className="w-6 h-6 text-gray-700" />
+											</div>
+											<h2 className="text-2xl font-bold text-gray-900">Bezorgadres</h2>
+										</div>
+
+										<div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
 											<div>
-												<label htmlFor="street" className="block text-sm font-medium text-gray-700 mb-1">
+												<label htmlFor="street" className="block text-lg font-semibold text-gray-900 mb-3">
 													Straat *
 												</label>
-												<div className="relative">
-													<MapPin
-														className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400"
-														size={18}
-													/>
+												<div className="relative group">
+													<div className="absolute left-4 top-1/2 transform -translate-y-1/2">
+														<MapPin className="w-5 h-5 text-gray-400 group-focus-within:text-gray-600 transition-colors" />
+													</div>
 													<input
 														type="text"
 														id="street"
@@ -402,21 +458,25 @@ export default function Checkout() {
 														required
 														value={formData.street}
 														onChange={handleChange}
-														className={`w-full pl-10 pr-4 py-2 border rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent ${errors.street ? "border-red-500" : "border-gray-300"
+														className={`w-full pl-12 pr-4 py-4 text-lg border-2 rounded-xl focus:ring-2 focus:ring-gray-200 focus:border-gray-400 transition-all duration-300 ${errors.street ? "border-red-500" : "border-gray-200 hover:border-gray-300"
 															}`}
 													/>
 												</div>
-												{errors.street && <p className="mt-1 text-sm text-red-600">{errors.street}</p>}
+												{errors.street && (
+													<p className="mt-2 text-sm text-red-600 flex items-center">
+														<AlertTriangle className="w-4 h-4 mr-1" />
+														{errors.street}
+													</p>
+												)}
 											</div>
 											<div>
-												<label htmlFor="house" className="block text-sm font-medium text-gray-700 mb-1">
+												<label htmlFor="house" className="block text-lg font-semibold text-gray-900 mb-3">
 													Huisnummer *
 												</label>
-												<div className="relative">
-													<Home
-														className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400"
-														size={18}
-													/>
+												<div className="relative group">
+													<div className="absolute left-4 top-1/2 transform -translate-y-1/2">
+														<Home className="w-5 h-5 text-gray-400 group-focus-within:text-gray-600 transition-colors" />
+													</div>
 													<input
 														type="text"
 														id="house"
@@ -424,44 +484,48 @@ export default function Checkout() {
 														required
 														value={formData.house}
 														onChange={handleChange}
-														className={`w-full pl-10 pr-4 py-2 border rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent ${errors.house ? "border-red-500" : "border-gray-300"
+														className={`w-full pl-12 pr-4 py-4 text-lg border-2 rounded-xl focus:ring-2 focus:ring-gray-200 focus:border-gray-400 transition-all duration-300 ${errors.house ? "border-red-500" : "border-gray-200 hover:border-gray-300"
 															}`}
 													/>
 												</div>
-												{errors.house && <p className="mt-1 text-sm text-red-600">{errors.house}</p>}
+												{errors.house && (
+													<p className="mt-2 text-sm text-red-600 flex items-center">
+														<AlertTriangle className="w-4 h-4 mr-1" />
+														{errors.house}
+													</p>
+												)}
 											</div>
 										</div>
-										<div className="mb-6">
-											<label htmlFor="address" className="block text-sm font-medium text-gray-700 mb-1">
-												Adresregel *
+
+										<div className="mb-8">
+											<label htmlFor="address" className="block text-lg font-semibold text-gray-900 mb-3">
+												Adresregel (optioneel)
 											</label>
-											<div className="relative">
-												<Building
-													className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400"
-													size={18}
-												/>
+											<div className="relative group">
+												<div className="absolute left-4 top-4">
+													<Building className="w-5 h-5 text-gray-400 group-focus-within:text-gray-600 transition-colors" />
+												</div>
 												<input
 													type="text"
 													id="address"
 													name="address"
-													required
 													value={formData.address}
 													onChange={handleChange}
-													className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent"
+													className="w-full pl-12 pr-4 py-4 text-lg border-2 border-gray-200 rounded-xl focus:ring-2 focus:ring-gray-200 focus:border-gray-400 transition-all duration-300 hover:border-gray-300"
 													placeholder="Appartement, suite, unit, etc."
 												/>
 											</div>
 										</div>
-										<div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+
+										<div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
 											<div>
-												<label htmlFor="postalCode" className="block text-sm font-medium text-gray-700 mb-1">
+												<label htmlFor="postalCode" className="block text-lg font-semibold text-gray-900 mb-3">
 													Postcode *
 												</label>
-												<div className="relative">
-													<MapPin
-														className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400"
-														size={18}
-													/>
+												<div className="relative group">
+													<div className="absolute left-4 top-1/2 transform -translate-y-1/2">
+														<MapPin className="w-5 h-5 text-gray-400 group-focus-within:text-gray-600 transition-colors" />
+													</div>
 													<input
 														type="text"
 														id="postalCode"
@@ -469,22 +533,26 @@ export default function Checkout() {
 														required
 														value={formData.postalCode}
 														onChange={handleChange}
-														className={`w-full pl-10 pr-4 py-2 border rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent ${errors.postalCode ? "border-red-500" : "border-gray-300"
+														className={`w-full pl-12 pr-4 py-4 text-lg border-2 rounded-xl focus:ring-2 focus:ring-gray-200 focus:border-gray-400 transition-all duration-300 ${errors.postalCode ? "border-red-500" : "border-gray-200 hover:border-gray-300"
 															}`}
 														placeholder="1234 AB"
 													/>
 												</div>
-												{errors.postalCode && <p className="mt-1 text-sm text-red-600">{errors.postalCode}</p>}
+												{errors.postalCode && (
+													<p className="mt-2 text-sm text-red-600 flex items-center">
+														<AlertTriangle className="w-4 h-4 mr-1" />
+														{errors.postalCode}
+													</p>
+												)}
 											</div>
 											<div>
-												<label htmlFor="city" className="block text-sm font-medium text-gray-700 mb-1">
+												<label htmlFor="city" className="block text-lg font-semibold text-gray-900 mb-3">
 													Plaats *
 												</label>
-												<div className="relative">
-													<Building
-														className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400"
-														size={18}
-													/>
+												<div className="relative group">
+													<div className="absolute left-4 top-1/2 transform -translate-y-1/2">
+														<Building className="w-5 h-5 text-gray-400 group-focus-within:text-gray-600 transition-colors" />
+													</div>
 													<input
 														type="text"
 														id="city"
@@ -492,29 +560,34 @@ export default function Checkout() {
 														required
 														value={formData.city}
 														onChange={handleChange}
-														className={`w-full pl-10 pr-4 py-2 border rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent ${errors.city ? "border-red-500" : "border-gray-300"
+														className={`w-full pl-12 pr-4 py-4 text-lg border-2 rounded-xl focus:ring-2 focus:ring-gray-200 focus:border-gray-400 transition-all duration-300 ${errors.city ? "border-red-500" : "border-gray-200 hover:border-gray-300"
 															}`}
 													/>
 												</div>
-												{errors.city && <p className="mt-1 text-sm text-red-600">{errors.city}</p>}
+												{errors.city && (
+													<p className="mt-2 text-sm text-red-600 flex items-center">
+														<AlertTriangle className="w-4 h-4 mr-1" />
+														{errors.city}
+													</p>
+												)}
 											</div>
 										</div>
-										<div className="mb-6">
-											<label htmlFor="country" className="block text-sm font-medium text-gray-700 mb-1">
+
+										<div className="mb-8">
+											<label htmlFor="country" className="block text-lg font-semibold text-gray-900 mb-3">
 												Land *
 											</label>
-											<div className="relative">
-												<MapPin
-													className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400"
-													size={18}
-												/>
+											<div className="relative group">
+												<div className="absolute left-4 top-1/2 transform -translate-y-1/2">
+													<MapPin className="w-5 h-5 text-gray-400 group-focus-within:text-gray-600 transition-colors" />
+												</div>
 												<select
 													id="country"
 													name="country"
 													required
 													value={formData.country}
 													onChange={handleChange}
-													className="w-full pl-10 pr-4 py-2 text-black border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent"
+													className="w-full pl-12 !text-black pr-4 py-4 text-lg border-2 border-gray-200 rounded-xl focus:ring-2 focus:ring-gray-200 focus:border-gray-400 transition-all duration-300 hover:border-gray-300"
 												>
 													<option value="netherlands">Nederland</option>
 													<option value="belgium">België</option>
@@ -522,56 +595,42 @@ export default function Checkout() {
 												</select>
 											</div>
 										</div>
-										<div className="mb-6">
-											<label htmlFor="notes" className="block text-sm font-medium text-gray-700 mb-1">
+
+										<div className="mb-8">
+											<label htmlFor="notes" className="block text-lg font-semibold text-gray-900 mb-3">
 												Opmerkingen (optioneel)
 											</label>
-											<div className="relative">
-												<FileText className="absolute left-3 top-3 text-gray-400" size={18} />
+											<div className="relative group">
+												<div className="absolute left-4 top-4">
+													<FileText className="w-5 h-5 text-gray-400 group-focus-within:text-gray-600 transition-colors" />
+												</div>
 												<textarea
 													id="notes"
 													name="notes"
 													value={formData.notes}
 													onChange={handleChange}
 													rows={3}
-													className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent"
+													className="w-full pl-12 pr-4 py-4 text-lg border-2 border-gray-200 rounded-xl focus:ring-2 focus:ring-gray-200 focus:border-gray-400 transition-all duration-300 hover:border-gray-300 resize-none"
 													placeholder="Speciale instructies voor bezorging"
 												></textarea>
 											</div>
 										</div>
+									</div>
 
-										<h2 className="text-xl font-semibold mb-6 flex items-center text-black">
-											<CreditCard className="mr-2" size={20} />
-											Betaalmethode
-										</h2>
-										<div className="mb-6 space-y-3">
-											{/* <div
-												className={`p-4 border rounded-lg cursor-pointer ${formData.paymentMethod === "crypto"
-													? "border-green-500 bg-green-50"
-													: "border-gray-200 hover:border-gray-300"
-													}`}
-											// onClick={() => setFormData({ ...formData, paymentMethod: "crypto" })}
-											>
-												<label className="flex items-center cursor-pointer">
-													<input
-														disabled
-														type="radio"
-														name="paymentMethod"
-														value="crypto"
-														checked={formData.paymentMethod === "crypto"}
-														onChange={handleChange}
-														className="h-4 w-4 disabled text-green-600 focus:ring-green-500 border-gray-300"
-													/>
-													<span className="text-black flex items-center gap-1">
-														<svg width="64px" height="34px" viewBox="0 -0.5 34 34" fill="none" xmlns="http://www.w3.org/2000/svg"><g id="SVGRepo_bgCarrier" strokeWidth="0"></g><g id="SVGRepo_tracerCarrier" strokeLinecap="round" strokeLinejoin="round"></g><g id="SVGRepo_iconCarrier"> <path fillRule="evenodd" clipRule="evenodd" d="M33.2538 16.1292C33.2538 25.0371 26.0329 32.2584 17.1255 32.2584C8.21799 32.2584 0.99707 25.0371 0.99707 16.1292C0.99707 7.22128 8.21799 0 17.1255 0C26.0329 0 33.2538 7.22128 33.2538 16.1292ZM21.0002 10.1366C23.2438 10.9071 24.8849 12.0607 24.5629 14.2077C24.3291 15.7799 23.4543 16.5403 22.2921 16.8065C23.8866 17.6335 24.4301 19.2029 23.9251 21.1005C22.9664 23.8314 20.6874 24.0613 17.6562 23.4905L16.9202 26.4261L15.1434 25.9844L15.8693 23.0882C15.4087 22.9742 14.9379 22.8522 14.4529 22.7221L13.724 25.6325L11.9492 25.1908L12.6842 22.2491L9.10534 21.3496L9.98817 19.3226C9.98817 19.3226 11.2982 19.6685 11.28 19.6433C11.7832 19.7673 12.0069 19.4406 12.095 19.2238L14.0895 11.256C14.1117 10.8798 13.9811 10.4059 13.2613 10.2264C13.2886 10.2072 11.9705 9.90669 11.9705 9.90669L12.4433 8.01585L16.0272 8.90026L16.7562 5.99188L18.532 6.43358L17.8182 9.28448C18.2961 9.39238 18.776 9.5023 19.2427 9.61828L19.9514 6.78553L21.7282 7.22724L21.0002 10.1366ZM16.7488 14.9882C17.9591 15.3091 20.5928 16.0074 21.0519 14.1765C21.5202 12.3033 18.9615 11.7376 17.7087 11.4606L17.7086 11.4606L17.7085 11.4606C17.5666 11.4292 17.4414 11.4015 17.3393 11.3761L16.4545 14.9117C16.5388 14.9325 16.6378 14.9588 16.7488 14.9882ZM15.3775 20.6807C16.8271 21.0626 19.9976 21.8977 20.5021 19.8803C21.0185 17.8175 17.9445 17.1305 16.4446 16.7952L16.4441 16.7951C16.2767 16.7577 16.129 16.7247 16.008 16.6946L15.032 20.5913C15.1311 20.6158 15.2472 20.6464 15.3771 20.6806L15.3775 20.6807Z" fill="#F7931A"></path> </g></svg>
-														<strong className="text-sm">binnenkort beschikbaar</strong>
-													</span>
-												</label>
-											</div> */}
+									{/* Payment Method Section */}
+									<div className="mb-12">
+										<div className="flex items-center mb-8">
+											<div className="w-12 h-12 bg-gray-100 rounded-xl flex items-center justify-center mr-4">
+												<CreditCard className="w-6 h-6 text-gray-700" />
+											</div>
+											<h2 className="text-2xl font-bold text-gray-900">Betaalmethode</h2>
+										</div>
+
+										<div className="space-y-4">
 											<div
-												className={`p-4 border rounded-lg cursor-pointer ${formData.paymentMethod === "banktransfer"
-													? "border-green-500 bg-green-50"
-													: "border-gray-200 hover:border-gray-300"
+												className={`p-6 border-2 rounded-xl cursor-pointer transition-all duration-300 ${formData.paymentMethod === "banktransfer"
+													? "border-gray-400 bg-gray-50 shadow-sm"
+													: "border-gray-200 hover:border-gray-300 hover:shadow-sm"
 													}`}
 												onClick={() => setFormData({ ...formData, paymentMethod: "banktransfer" })}
 											>
@@ -582,104 +641,258 @@ export default function Checkout() {
 														value="banktransfer"
 														checked={formData.paymentMethod === "banktransfer"}
 														onChange={handleChange}
-														className="h-4 w-4 text-green-600 focus:ring-green-500 border-gray-300"
+														className="w-5 h-5 text-gray-600 focus:ring-gray-500 border-gray-300"
 													/>
-													<span className="ml-3 text-black">Bankoverschrijving</span>
+													<span className="ml-4 text-lg font-semibold text-gray-900">Bankoverschrijving</span>
 												</label>
 											</div>
-											{errors.paymentMethod && <p className="mt-1 text-sm text-red-600">{errors.paymentMethod}</p>}
+											{errors.paymentMethod && (
+												<p className="mt-2 text-sm text-red-600 flex items-center">
+													<AlertTriangle className="w-4 h-4 mr-1" />
+													{errors.paymentMethod}
+												</p>
+											)}
 										</div>
-										{errors.submit && (
-											<div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-lg flex items-start">
-												<AlertCircle className="text-red-500 mr-3 mt-0.5 flex-shrink-0" size={18} />
-												<p className="text-red-700">{errors.submit}</p>
-											</div>
+									</div>
+
+									{/* Error Display */}
+									{errors.submit && (
+										<div className="mb-8 p-6 bg-red-50 border-2 border-red-200 rounded-xl flex items-start">
+											<AlertCircle className="text-red-500 mr-4 mt-1 flex-shrink-0 w-6 h-6" />
+											<p className="text-red-700 text-lg">{errors.submit}</p>
+										</div>
+									)}
+
+									{/* Submit Button */}
+									<button
+										type="submit"
+										disabled={isSubmitting}
+										className="w-full bg-gray-900 text-white py-6 rounded-xl font-bold text-xl hover:bg-gray-800 transition-all duration-300 flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed shadow-sm hover:shadow-md"
+									>
+										{isSubmitting ? (
+											<>
+												<div className="w-6 h-6 border-2 border-white border-t-transparent rounded-full animate-spin mr-3"></div>
+												Bezig met verwerken...
+											</>
+										) : (
+											<>
+												Bestelling Plaatsen
+												<ArrowRight className="w-6 h-6 ml-3" />
+											</>
 										)}
-										<div className="flex sm:justify-between sm:flex-row flex-col gap-2">
-
-											<button
-												type="submit"
-												disabled={isSubmitting}
-												className={`px-6 py-3 cursor-pointer bg-green-600 text-white rounded-lg font-medium hover:bg-green-700 transition-colors flex items-center ${isSubmitting ? "opacity-70 cursor-not-allowed" : ""
-													}`}
-											>
-												{isSubmitting ? "Verwerken..." : "Bestelling plaatsen"}
-												{!isSubmitting && <ChevronRight className="ml-2" size={18} />}
-											</button>
-										</div>
-
-
-									</>
-
+									</button>
 								</form>
 							</div>
 						</div>
+
 						{/* Right Column - Order Summary */}
-						<div className="lg:w-1/3">
-							<div className="bg-white rounded-xl shadow-md p-6 sticky top-6">
-								<h2 className="text-xl font-semibold mb-6 text-black">Bestelling</h2>
-								<div className="space-y-4 mb-6">
-									{itemsProducts.map((item) => {
-										// const currentPrice = getProductPrice(item, item.quantity)
-										return (
-											<div key={item.id} className="flex items-center">
-												<div className="h-16 w-16 flex-shrink-0 overflow-hidden rounded-md border border-gray-200">
-													<img
-														src={item.image || "/placeholder.svg?height=64&width=64&query=medicine"}
-														alt={item.name}
-														className="h-full w-full object-cover object-center"
-													/>
+						<div className="lg:col-span-1">
+							<div className="bg-white rounded-2xl border border-gray-200 p-8 shadow-sm sticky top-6">
+								<div className="flex items-center mb-8">
+									<div className="w-12 h-12 bg-gray-100 rounded-xl flex items-center justify-center mr-4">
+										<Package className="w-6 h-6 text-gray-700" />
+									</div>
+									<h2 className="text-2xl font-bold text-gray-900">Bestelling</h2>
+								</div>
+
+								<div className="space-y-6 mb-8">
+									{itemsProducts.map((item) => (
+										<div key={item.id} className="flex items-center p-4 bg-gray-50 rounded-xl border border-gray-200">
+											<div className="h-16 w-16 flex-shrink-0 overflow-hidden rounded-xl border-2 border-gray-200">
+												<img
+													src={item.image || "/placeholder.svg?height=64&width=64&query=medicine"}
+													alt={item.name}
+													className="h-full w-full object-cover object-center"
+												/>
+											</div>
+											<div className="ml-4 flex-grow">
+												<h3 className="text-lg font-semibold text-gray-900">{item.name}</h3>
+												<p className="text-gray-600">{item.dosage}</p>
+												<div className="flex justify-between mt-2">
+													<p className="text-gray-600">
+														{item.quantity} x €{item?.price}
+													</p>
+													<p className="text-lg font-bold text-gray-900">
+														€{(item.totalPrice || (item.price * item.quantity))}
+													</p>
 												</div>
-												<div className="ml-4 flex-grow">
-													<h3 className="text-sm font-medium text-gray-900">{item.name}</h3>
-													<p className="text-sm text-gray-500">{item.dosage}</p>
-													<div className="flex justify-between mt-1">
-														<p className="text-sm text-gray-500">
-															{item.quantity} x €{item?.price.toFixed(2)}
-														</p>
-														<p className="text-sm font-medium text-black">
-															€{(item.totalPrice || (item.price * item.quantity)).toFixed(2)}
-														</p>
-													</div>
+											</div>
+										</div>
+									))}
+								</div>
+
+								<div className="border-t-2 border-gray-200 pt-6 space-y-4">
+									<div className="flex justify-between text-lg">
+										<p className="text-gray-600">Subtotaal</p>
+										<p className="font-bold text-gray-900">€{subtotal}</p>
+									</div>
+									<div className="flex justify-between text-lg">
+										<p className="text-gray-600">Verzendkosten</p>
+										<p className="font-bold text-gray-900">€{shipping}</p>
+									</div>
+									{discountAmount > 0 && (
+										<div className="flex justify-between text-lg text-green-600">
+											<p>Korting {discountCode ? `(${discountCode})` : ""}</p>
+											<p className="font-bold">-€{discountAmount}</p>
+										</div>
+									)}
+									<div className="flex justify-between text-xl font-bold pt-4 border-t-2 border-gray-200">
+										<p>Totaal</p>
+										<p className="text-gray-900">€{finalTotal}</p>
+									</div>
+								</div>
+
+								<div className="mt-8 bg-gray-50 p-6 rounded-xl border border-gray-200">
+									<div className="flex items-center">
+										<div className="w-12 h-12 bg-gray-100 rounded-xl flex items-center justify-center mr-4">
+											<Truck className="w-6 h-6 text-gray-700" />
+										</div>
+										<div>
+											<p className="text-lg font-bold text-gray-900">Verzending</p>
+											<p className="text-gray-600">Levering binnen 1-2 werkdagen</p>
+										</div>
+									</div>
+								</div>
+							</div>
+
+							{/* Security Features */}
+							<div className="mt-8 bg-white rounded-2xl p-8 border border-gray-200 shadow-sm">
+								<h3 className="text-xl font-bold text-gray-900 mb-6 text-center">Veilige & Discrete Service</h3>
+								<div className="space-y-4">
+									{securityFeatures.map((feature, index) => {
+										const IconComponent = feature.icon
+										return (
+											<div key={index} className="flex items-center">
+												<div className="w-10 h-10 bg-gray-100 rounded-xl flex items-center justify-center mr-4">
+													<IconComponent className="w-5 h-5 text-gray-700" />
+												</div>
+												<div>
+													<p className="font-semibold text-gray-900">{feature.title}</p>
+													<p className="text-gray-600 text-sm">{feature.description}</p>
 												</div>
 											</div>
 										)
 									})}
-								</div>
-								<div className="border-t border-gray-200 pt-4 space-y-2">
-									<div className="flex justify-between text-sm text-black">
-										<p className="text-gray-600">Subtotaal</p>
-										<p className="font-medium">€{subtotal.toFixed(2)}</p>
-									</div>
-									<div className="flex justify-between text-sm text-black">
-										<p className="text-gray-600">Verzendkosten</p>
-										<p className="font-medium">€{shipping.toFixed(2)}</p>
-									</div>
-									{discountAmount > 0 && (
-										<div className="flex justify-between text-sm text-green-600">
-											<p>Korting {discountCode ? `(${discountCode})` : ""}</p>
-											<p className="font-medium">-€{discountAmount.toFixed(2)}</p>
-										</div>
-									)}
-									<div className="flex justify-between text-base text-black font-medium pt-2 border-t border-gray-200 mt-2">
-										<p>Totaal</p>
-										<p>€{finalTotal.toFixed(2)}</p>
-									</div>
-								</div>
-								<div className="mt-6 bg-gray-50 p-4 rounded-lg">
-									<div className="flex items-center">
-										<Truck className="text-gray-500 mr-3" size={20} />
-										<div>
-											<p className="text-sm font-medium text-black">Verzending</p>
-											<p className="text-xs text-gray-500">Levering binnen 1-2 werkdagen</p>
-										</div>
-									</div>
 								</div>
 							</div>
 						</div>
 					</div>
 				</div>
 			</div>
+
+			{/* Loading Modal */}
+			{showLoadingModal && (
+				<div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50">
+					<div className="bg-white rounded-2xl p-12 max-w-md mx-4 shadow-lg">
+						<div className="text-center">
+							<div className="w-16 h-16 border-4 border-gray-300 border-t-gray-600 rounded-full animate-spin mx-auto mb-6"></div>
+							<h3 className="text-2xl font-bold text-gray-900 mb-4">
+								Bezig met Verwerken
+							</h3>
+							<p className="text-gray-600">
+								We verwerken uw bestelling en bereiden alles voor...
+							</p>
+						</div>
+					</div>
+				</div>
+			)}
+
+			{/* Success Modal */}
+			{showSuccessModal && (
+				<div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50">
+					<div className="bg-white rounded-2xl p-12 max-w-lg mx-4 shadow-lg">
+						<div className="text-center">
+							<div className="w-20 h-20 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-6">
+								<Check className="w-10 h-10 text-green-600" />
+							</div>
+							<h3 className="text-3xl font-bold text-gray-900 mb-4">
+								Bestelling Succesvol!
+							</h3>
+							<p className="text-gray-600 mb-6 text-lg">
+								Uw bestelling is succesvol geplaatst en wordt verwerkt.
+							</p>
+
+							<div className="bg-gray-50 rounded-xl p-6 mb-6 border border-gray-200">
+								<div className="flex items-center justify-center mb-3">
+									<Package className="w-6 h-6 text-gray-600 mr-2" />
+									<span className="font-semibold text-gray-600">Bestelling #{orderId?.slice(-8)}</span>
+								</div>
+								<p className="text-sm text-gray-600">
+									U ontvangt binnenkort een bevestigingsmail met alle details.
+								</p>
+							</div>
+
+							<div className="space-y-3 text-sm text-gray-600">
+								<div className="flex items-center justify-center">
+									<div className="w-2 h-2 bg-green-500 rounded-full mr-3"></div>
+									Bestelling wordt voorbereid
+								</div>
+								<div className="flex items-center justify-center">
+									<div className="w-2 h-2 bg-green-500 rounded-full mr-3"></div>
+									Discrete verzending binnen 24-48 uur
+								</div>
+								<div className="flex items-center justify-center">
+									<div className="w-2 h-2 bg-green-500 rounded-full mr-3"></div>
+									Tracking informatie volgt per email
+								</div>
+							</div>
+						</div>
+					</div>
+				</div>
+			)}
+
+			{/* Payment Modal */}
+			{showPaymentModal && (
+				<div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50">
+					<div className="bg-white rounded-2xl p-12 max-w-lg mx-4 shadow-lg">
+						<div className="text-center">
+							<div className="w-20 h-20 bg-blue-100 rounded-full flex items-center justify-center mx-auto mb-6">
+								<Mail className="w-10 h-10 text-blue-600" />
+							</div>
+							<h3 className="text-3xl font-bold text-gray-900 mb-4">
+								Controleer Uw Email
+							</h3>
+							<p className="text-gray-600 mb-6 text-lg">
+								We hebben een email gestuurd met betalingsinstructies voor uw bestelling.
+							</p>
+
+							<div className="bg-blue-50 rounded-xl p-6 mb-6 border border-blue-200">
+								<div className="flex items-center justify-center mb-3">
+									<CreditCard className="w-6 h-6 text-blue-600 mr-2" />
+									<span className="font-semibold text-blue-600">Bestelling #{orderId?.slice(-8)}</span>
+								</div>
+								<p className="text-sm text-gray-600">
+									Volg de instructies in de email om uw betaling te voltooien.
+								</p>
+							</div>
+
+							<div className="space-y-4 mb-6">
+								<div className="flex items-center justify-center p-3 bg-gray-50 rounded-xl">
+									<div className="w-8 h-8 bg-blue-500 rounded-full flex items-center justify-center mr-3 text-white font-bold text-sm">1</div>
+									<span className="text-gray-700">Controleer uw email inbox</span>
+								</div>
+								<div className="flex items-center justify-center p-3 bg-gray-50 rounded-xl">
+									<div className="w-8 h-8 bg-blue-500 rounded-full flex items-center justify-center mr-3 text-white font-bold text-sm">2</div>
+									<span className="text-gray-700">Klik op de betalingslink</span>
+								</div>
+								<div className="flex items-center justify-center p-3 bg-gray-50 rounded-xl">
+									<div className="w-8 h-8 bg-blue-500 rounded-full flex items-center justify-center mr-3 text-white font-bold text-sm">3</div>
+									<span className="text-gray-700">Voltooi uw betaling</span>
+								</div>
+							</div>
+
+							<div className="bg-yellow-50 rounded-xl p-4 mb-6 border border-yellow-200">
+								<div className="flex items-center justify-center">
+									<AlertCircle className="w-5 h-5 text-yellow-600 mr-2" />
+									<span className="text-yellow-700 font-medium text-sm">
+										Belangrijk: Controleer ook uw spam folder
+									</span>
+								</div>
+							</div>
+						</div>
+					</div>
+				</div>
+			)}
 		</div>
 	)
 }

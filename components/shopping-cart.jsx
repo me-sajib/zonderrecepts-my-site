@@ -1,6 +1,6 @@
 "use client"
 
-import { Minus, Plus, Trash2, ArrowLeft, ArrowRight, Tag, Truck } from "lucide-react"
+import { Minus, Plus, Trash2, ArrowLeft, ArrowRight, Tag, Truck, Shield, ShoppingCart } from "lucide-react"
 import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { useCart } from "@/context/cart-context"
@@ -51,22 +51,15 @@ export default function ShoppingCart() {
 		return (
 			<section className="py-20 bg-gray-50">
 				<div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
-					<div className="bg-white rounded-2xl p-12 shadow-sm">
-						<div className="w-24 h-24 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-6">
-							<svg className="w-12 h-12 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-								<path
-									strokeLinecap="round"
-									strokeLinejoin="round"
-									strokeWidth={2}
-									d="M3 3h2l.4 2M7 13h10l4-8H5.4m0 0L7 13m0 0l-1.5 6M7 13l-1.5 6m0 0h9"
-								/>
-							</svg>
+					<div className="bg-white rounded-2xl p-12 shadow-soft">
+						<div className="w-24 h-24 bg-blue-100 rounded-full flex items-center justify-center mx-auto mb-6">
+							<ShoppingCart className="w-12 h-12 text-blue-600" />
 						</div>
 						<h2 className="text-2xl font-bold text-gray-900 mb-4">Uw winkelwagen is leeg</h2>
 						<p className="text-gray-600 mb-8">Voeg producten toe om te beginnen met winkelen</p>
 						<button
 							onClick={() => router.push("/")}
-							className="bg-green-600 text-white px-8 py-3 rounded-lg font-semibold hover:bg-green-700 transition-colors"
+							className="btn btn-primary px-8 py-3 text-lg shadow-soft hover:shadow-lg transition-all duration-300"
 						>
 							Verder Winkelen
 						</button>
@@ -87,7 +80,7 @@ export default function ShoppingCart() {
 					</div>
 					<button
 						onClick={() => router.push("/")}
-						className="flex items-center text-green-600 hover:text-green-700 font-medium"
+						className="flex items-center text-blue-600 hover:text-blue-700 font-medium transition-colors"
 					>
 						<ArrowLeft className="w-4 h-4 mr-2" />
 						Verder Winkelen
@@ -97,9 +90,9 @@ export default function ShoppingCart() {
 				<div className="grid lg:grid-cols-3 gap-8">
 					{/* Cart Items */}
 					<div className="lg:col-span-2">
-						<div className="bg-white rounded-2xl shadow-sm overflow-hidden">
+						<div className="bg-white rounded-2xl shadow-soft overflow-hidden">
 							{cart.map((item, index) => (
-								<div key={item.id} className={`p-6 ${index !== cart.length - 1 ? "border-b border-gray-200" : ""}`}>
+								<div key={item.id} className={`p-6 ${index !== cart.length - 1 ? "border-b border-gray-100" : ""}`}>
 									<div className="flex items-center space-x-4">
 										{/* Product Image */}
 										<img
@@ -114,7 +107,7 @@ export default function ShoppingCart() {
 												<div>
 													<h3 className="font-semibold text-gray-900">{item.name}</h3>
 												</div>
-												<button onClick={() => removeFromCart(item.id)} className="text-red-500 hover:text-red-700 p-1">
+												<button onClick={() => removeFromCart(item.id)} className="text-red-500 hover:text-red-700 p-1 transition-colors">
 													<Trash2 className="w-4 h-4" />
 												</button>
 											</div>
@@ -132,7 +125,7 @@ export default function ShoppingCart() {
 												<div className="flex items-center space-x-3">
 													<button
 														onClick={() => updateQuantity(item.id, item.quantity - 1)}
-														className="w-8 h-8 rounded-full border border-gray-300 flex items-center justify-center hover:bg-gray-50"
+														className="w-8 h-8 rounded-lg border border-gray-300 flex items-center justify-center hover:bg-gray-50 transition-colors disabled:opacity-50"
 														disabled={item.quantity <= 1}
 													>
 														<Minus className="w-4 h-4" />
@@ -140,7 +133,7 @@ export default function ShoppingCart() {
 													<span className="font-semibold text-gray-900 w-8 text-center">{item.quantity}</span>
 													<button
 														onClick={() => updateQuantity(item.id, item.quantity + 1)}
-														className="w-8 h-8 rounded-full border border-gray-300 flex items-center justify-center hover:bg-gray-50"
+														className="w-8 h-8 rounded-lg border border-gray-300 flex items-center justify-center hover:bg-gray-50 transition-colors disabled:opacity-50"
 														disabled={item.quantity >= (item.maxQuantity || 10)}
 													>
 														<Plus className="w-4 h-4" />
@@ -154,9 +147,9 @@ export default function ShoppingCart() {
 													<p className="text-sm text-orange-600">Maximum aantal bereikt</p>
 												)}
 												{item.inStock ? (
-													<p className="text-sm text-green-600">Op voorraad</p>
+													<p className="text-sm text-green-600 font-medium">Op voorraad</p>
 												) : (
-													<p className="text-sm text-red-600">Niet op voorraad</p>
+													<p className="text-sm text-red-600 font-medium">Niet op voorraad</p>
 												)}
 											</div>
 										</div>
@@ -168,7 +161,7 @@ export default function ShoppingCart() {
 
 					{/* Order Summary */}
 					<div className="lg:col-span-1">
-						<div className="bg-white rounded-2xl shadow-sm p-6 sticky top-4">
+						<div className="bg-white rounded-2xl shadow-soft p-6 sticky top-4 border border-gray-100">
 							<h2 className="text-xl font-bold text-gray-900 mb-6">Bestelling Overzicht</h2>
 
 							{/* Promo Code */}
@@ -180,7 +173,7 @@ export default function ShoppingCart() {
 										value={promoCode}
 										onChange={(e) => setPromoCode(e.target.value)}
 										placeholder="Voer code in"
-										className="flex-1 p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent"
+										className="flex-1 p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
 									/>
 									<button
 										onClick={applyPromoCode}
@@ -190,9 +183,9 @@ export default function ShoppingCart() {
 									</button>
 								</div>
 								{appliedPromo && (
-									<div className="mt-2 flex items-center justify-between bg-green-50 p-2 rounded-lg">
+									<div className="mt-2 flex items-center justify-between bg-green-50 p-3 rounded-lg border border-green-200">
 										<span className="text-sm text-green-700">{appliedPromo.description}</span>
-										<button onClick={removePromoCode} className="text-green-600 hover:text-green-800">
+										<button onClick={removePromoCode} className="text-green-600 hover:text-green-800 transition-colors">
 											<Trash2 className="w-4 h-4" />
 										</button>
 									</div>
@@ -200,10 +193,10 @@ export default function ShoppingCart() {
 							</div>
 
 							{/* Price Breakdown */}
-							<div className="space-y-3 mb-6">
-								<div className="flex justify-between">
-									<span className="text-gray-600">Subtotaal</span>
-									<span className="font-semibold">€{subtotal.toFixed(2)}</span>
+							<div className="space-y-4 mb-6">
+								<div className="flex justify-between text-gray-600">
+									<span>Subtotaal</span>
+									<span className="font-semibold text-gray-900">€{subtotal.toFixed(2)}</span>
 								</div>
 
 								{savings > 0 && (
@@ -220,30 +213,32 @@ export default function ShoppingCart() {
 									</div>
 								)}
 
-								<div className="flex justify-between">
-									<span className="text-gray-600 flex items-center">
+								<div className="flex justify-between text-gray-600">
+									<span className="flex items-center">
 										<Truck className="w-4 h-4 mr-1" />
 										Verzendkosten
 									</span>
-									<span className="font-semibold">{shippingCost === 0 ? "Gratis" : `€${shippingCost.toFixed(2)}`}</span>
+									<span className="font-semibold text-gray-900">{shippingCost === 0 ? "Gratis" : `€${shippingCost.toFixed(2)}`}</span>
 								</div>
 
 								{subtotal < 25 && shippingCost > 0 && (
-									<p className="text-sm text-gray-500">Voeg €{(25 - subtotal).toFixed(2)} toe voor gratis verzending</p>
+									<p className="text-sm text-gray-500 bg-gray-50 p-2 rounded-lg">
+										Voeg €{(25 - subtotal).toFixed(2)} toe voor gratis verzending
+									</p>
 								)}
 							</div>
 
 							<div className="border-t border-gray-200 pt-4 mb-6">
 								<div className="flex justify-between items-center">
 									<span className="text-lg font-bold text-gray-900">Totaal</span>
-									<span className="text-2xl font-bold text-gray-900">€{total.toFixed(2)}</span>
+									<span className="text-2xl font-bold text-blue-600">€{total.toFixed(2)}</span>
 								</div>
 							</div>
 
 							{/* Checkout Button */}
 							<button
 								onClick={() => router.push("/checkout")}
-								className="w-full bg-green-600 text-white py-4 rounded-lg font-semibold hover:bg-green-700 transition-colors flex items-center justify-center"
+								className="w-full btn btn-primary py-4 text-lg shadow-soft hover:shadow-lg transition-all duration-300 flex items-center justify-center"
 							>
 								Naar Checkout
 								<ArrowRight className="ml-2 w-5 h-5" />
@@ -252,13 +247,7 @@ export default function ShoppingCart() {
 							{/* Security Badge */}
 							<div className="mt-4 text-center">
 								<p className="text-xs text-gray-500 flex items-center justify-center">
-									<svg className="w-4 h-4 mr-1" fill="currentColor" viewBox="0 0 20 20">
-										<path
-											fillRule="evenodd"
-											d="M5 9V7a5 5 0 0110 0v2a2 2 0 012 2v5a2 2 0 01-2 2H5a2 2 0 01-2-2v-5a2 2 0 012-2zm8-2v2H7V7a3 3 0 016 0z"
-											clipRule="evenodd"
-										/>
-									</svg>
+									<Shield className="w-4 h-4 mr-1" />
 									Veilig betalen met SSL encryptie
 								</p>
 							</div>

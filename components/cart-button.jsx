@@ -10,12 +10,12 @@ export default function CartButton({ className = "" }) {
 
 	return (
 		<Link href="/cart"
-			className={`relative flex items-center ${className}`}
+			className={`relative flex items-center group ${className}`}
 			aria-label="Shopping cart"
 		>
-			<ShoppingCart className="w-6 h-6" />
+			<ShoppingCart className="w-6 h-6 group-hover:scale-110 transition-transform" />
 			{itemCount > 0 && (
-				<span className="absolute -top-2 -right-2 bg-green-600 text-white text-xs font-bold rounded-full w-5 h-5 flex items-center justify-center">
+				<span className="absolute -top-2 -right-2 bg-blue-600 text-white text-xs font-bold rounded-full w-5 h-5 flex items-center justify-center shadow-soft">
 					{itemCount}
 				</span>
 			)}
